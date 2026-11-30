@@ -59,6 +59,8 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.LocalParking
@@ -606,6 +608,27 @@ fun ParkingScreen(
                     // Forgot to save when leaving the car, or the saved spot is off.
                     SoftButton(if (s != null) "תקן על המפה" else "סמן על המפה איפה חניתי", Icons.Outlined.Map, Modifier.fillMaxWidth(), dark) {
                         pickCarOnMap = true; showMap = true
+                    }
+                    // A spot that must be left by a set time: a close-to-home lot sets it by itself, anything else by hand.
+                    if (s != null) {
+                        var moveAt by remember(s.time, events.firstOrNull()?.type) { mutableStateOf(Reminders.moveDeadline(ctx)) }
+                        val pick = {
+                            val start = moveAt ?: LocalDateTime.now().plusHours(2)
+                            android.app.TimePickerDialog(ctx, { _, h, m ->
+                                var t = LocalDateTime.now().withHour(h).withMinute(m).withSecond(0).withNano(0)
+                                if (!t.isAfter(LocalDateTime.now())) t = t.plusDays(1)
+                                Reminders.moveBy(ctx, t)
+                                moveAt = Reminders.moveDeadline(ctx)
+                            }, start.hour, start.minute, true).show()
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val label = moveAt?.let { t ->
+                                val day = when (t.toLocalDate()) { java.time.LocalDate.now() -> ""; java.time.LocalDate.now().plusDays(1) -> "מחר "; else -> "${t.dayOfMonth}.${t.monthValue} " }
+                                "להוציא עד $day${Reminders.hhmm(t)}"
+                            } ?: "תזכיר לי להוציא את הרכב"
+                            SoftButton(label, Icons.Outlined.Alarm, Modifier.weight(1f), dark) { pick() }
+                            if (moveAt != null) SoftButton("בטל", Icons.Outlined.Close, Modifier, dark) { Reminders.cancelMove(ctx); moveAt = null }
+                        }
                     }
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { setupOpen = true }.padding(vertical = 4.dp),

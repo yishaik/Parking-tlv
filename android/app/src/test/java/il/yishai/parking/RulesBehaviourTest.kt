@@ -49,6 +49,15 @@ class RulesBehaviourTest {
         assertNull(rules.closeToHomeFreeFrom(LocalDateTime.parse("2026-11-21T12:00"))) // Saturday
     }
 
+    @Test fun closeToHomeMoveBy() {
+        val at = { s: String -> LocalDateTime.parse(s) }
+        assertEquals(at("2026-11-23T08:00"), rules.closeToHomeUntil(at("2026-11-22T20:00"))) // Sun night -> Mon 08:00
+        assertEquals(at("2026-11-22T08:00"), rules.closeToHomeUntil(at("2026-11-20T16:00"))) // Fri -> Sun 08:00
+        assertEquals(at("2026-11-22T08:00"), rules.closeToHomeUntil(at("2026-11-21T12:00"))) // Sat -> Sun 08:00
+        assertEquals(at("2026-11-21T06:30"), rules.closeToHomeUntil(at("2026-11-20T19:30"), "sheraton2")) // even Saturday
+        assertEquals(at("2026-11-23T08:00"), rules.closeToHomeUntil(at("2026-11-22T21:30"), "basel"))
+    }
+
     @Test fun permitLetterLots() {
         val p = rules.permit
         assertEquals("2027-11-24", p.validUntil.toString())

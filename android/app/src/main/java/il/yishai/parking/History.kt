@@ -123,6 +123,7 @@ object Parking {
         history.update(last.id) { it.copy(lat = lat, lon = lon, zone = zone, street = repo.streetNear(lat, lon), synced = false) }
         LastSpotStore(app).save(lat, lon, last.source, last.time)
         val type = SpotType.of(last.type)
+        if (type == SpotType.CLOSE_TO_HOME) closeToHomeDeadline(app, lat, lon)
         if (type != SpotType.GARAGE && type != SpotType.CLOSE_TO_HOME && type != SpotType.PRIVATE) {
             val others = history.all().filter { it.id != last.id }
             Reminders.schedule(app, repo.rules, zone, repo.onPermitBoundary(lat, lon), freeMinutesUsedToday(repo.rules, others))
@@ -143,7 +144,18 @@ object Parking {
         CurbType.fromSpot(type)?.let { c -> CurbStore(app).add(ev.lat, ev.lon, c, ev.street ?: ParkingRepository.get(app).streetNear(ev.lat, ev.lon), "parking") }
         if (type == SpotType.SHORT_TERM) Reminders.shortTerm(app, ev.time)
         if (type == SpotType.GARAGE || type == SpotType.CLOSE_TO_HOME || type == SpotType.PRIVATE) Reminders.cancelAll(app)
+        if (type == SpotType.CLOSE_TO_HOME) closeToHomeDeadline(app, ev.lat, ev.lon)
         AppScope.io.launch { Sync.push(app) }
+    }
+
+    /** In a close-to-home lot the car must be out when the free hours end; the lot's own hours come from the permit letter. */
+    fun closeToHomeDeadline(ctx: Context, lat: Double, lon: Double) {
+        val repo = ParkingRepository.get(ctx)
+        val lot = repo.nightLots.minByOrNull { Geo.distance(lat, lon, it.lat, it.lon) }
+            ?.takeIf { Geo.distance(lat, lon, it.lat, it.lon) <= 250 }
+        val hours = lot?.let { repo.rules.permit.hoursOf(it.name) } ?: "default"
+        val deadline = repo.rules.closeToHomeUntil(java.time.LocalDateTime.now(), hours) ?: return
+        Reminders.moveBy(ctx, deadline, lot?.name?.replace("חניון", "")?.trim()?.let { "חניון $it" })
     }
 
     /**

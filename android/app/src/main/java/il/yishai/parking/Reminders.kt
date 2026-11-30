@@ -113,9 +113,42 @@ object Reminders {
     private const val REQ_FREE_ENDED = 2013
     private const val REQ_SHORT_ENDING = 2021
     private const val REQ_SHORT_ENDED = 2022
-    private val parkingRequests = listOf(REQ_PAID_STARTS, REQ_FREE_ENDING, REQ_FREE_ENDED, REQ_SHORT_ENDING, REQ_SHORT_ENDED)
+    private const val REQ_MOVE_SOON = 2041
+    private const val REQ_MOVE_NOW = 2042
+    private val parkingRequests = listOf(REQ_PAID_STARTS, REQ_FREE_ENDING, REQ_FREE_ENDED, REQ_SHORT_ENDING, REQ_SHORT_ENDED, REQ_MOVE_SOON, REQ_MOVE_NOW)
 
-    private fun hhmm(t: LocalDateTime) = String.format(Locale.US, "%02d:%02d", t.hour, t.minute)
+    /**
+     * "Move the car by" reminder: 30 minutes before and at the time. Set automatically for a close-to-home lot
+     * (the free hours end), or by hand from the car card for any spot that has a deadline.
+     */
+    fun moveBy(ctx: Context, deadline: LocalDateTime, where: String? = null) {
+        cancelMove(ctx)
+        val end = millis(deadline)
+        val now = System.currentTimeMillis()
+        if (end <= now) return
+        val place = where?.let { " מ$it" } ?: ""
+        val day = if (deadline.toLocalDate() == java.time.LocalDate.now()) "" else if (deadline.toLocalDate() == java.time.LocalDate.now().plusDays(1)) "מחר " else "${dayName(deadline)} "
+        if (end - 30 * 60_000L > now) at(ctx, end - 30 * 60_000L, REQ_MOVE_SOON, "בעוד 30 דקות צריך להוציא את הרכב$place", "עד $day${hhmm(deadline)}. אחר כך עלול להגיע דוח או תשלום.")
+        at(ctx, end, REQ_MOVE_NOW, "הגיע הזמן להוציא את הרכב$place", "השעה $day${hhmm(deadline)}. הזז את הרכב, אחרת עלול להגיע דוח או תשלום.")
+    }
+
+    fun cancelMove(ctx: Context) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        listOf(REQ_MOVE_SOON, REQ_MOVE_NOW).forEach { am.cancel(pending(ctx, it, null, null)) }
+        forget(ctx, REQ_MOVE_SOON, REQ_MOVE_NOW)
+    }
+
+    /** The time set for moving the car, if it is still ahead. */
+    fun moveDeadline(ctx: Context): LocalDateTime? {
+        val v = saved(ctx).getString(REQ_MOVE_NOW.toString(), null) ?: return null
+        val at = try { JSONObject(v).optLong("at") } catch (_: Exception) { return null }
+        if (at <= System.currentTimeMillis()) return null
+        return java.time.Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    }
+
+    private fun dayName(t: LocalDateTime) = if (t.dayOfWeek.value == 6) "בשבת" else "ביום " + listOf("ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "", "א׳")[t.dayOfWeek.value - 1]
+
+    internal fun hhmm(t: LocalDateTime) = String.format(Locale.US, "%02d:%02d", t.hour, t.minute)
     private fun millis(t: LocalDateTime) = t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     internal fun pending(ctx: Context, req: Int, title: String?, text: String?): PendingIntent {

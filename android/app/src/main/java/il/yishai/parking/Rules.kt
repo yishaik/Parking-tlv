@@ -71,6 +71,19 @@ class Rules(
         return if (k == DayKind.FRI) t.hour >= 15 else t.hour >= (if (hours == "basel") 21 else 19)
     }
 
+    /**
+     * When the car must be out of a close-to-home lot: the next moment after [t] at which the free period ends
+     * (08:00 on a working day, or 06:30 every day in Sheraton 2).
+     */
+    fun closeToHomeUntil(t: LocalDateTime, hours: String = "default"): LocalDateTime? {
+        val end = if (hours == "sheraton2") LocalTime.of(6, 30) else LocalTime.of(8, 0)
+        for (d in 0L..6L) {
+            val c = t.toLocalDate().plusDays(d).atTime(end)
+            if (c.isAfter(t) && !closeToHomeFree(c, hours) && closeToHomeFree(c.minusMinutes(1), hours)) return c
+        }
+        return null
+    }
+
     /** Next time today the lot becomes free (null if free now). */
     fun closeToHomeFreeFrom(t: LocalDateTime, hours: String = "default"): LocalTime? {
         if (closeToHomeFree(t, hours)) return null
