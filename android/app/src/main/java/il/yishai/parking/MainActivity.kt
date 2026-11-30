@@ -77,7 +77,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -535,7 +534,8 @@ fun ParkingScreen(
                             }
                             if (s != null) {
                                 val street = events.firstOrNull()?.street ?: repo.streetNear(s.lat, s.lon)
-                                val address by produceState(Address.cached(ctx, s.lat, s.lon), s.lat, s.lon) { value = Address.of(ctx, s.lat, s.lon, street) }
+                                var address by remember(s.lat, s.lon) { mutableStateOf(Address.cached(ctx, s.lat, s.lon)) }
+                                LaunchedEffect(s.lat, s.lon) { Address.of(ctx, s.lat, s.lon, street)?.let { address = it } }
                                 (address?.let { "ליד $it" } ?: street)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                             }
                             Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

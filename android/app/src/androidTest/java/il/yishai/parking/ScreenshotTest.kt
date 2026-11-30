@@ -49,7 +49,13 @@ class ScreenshotTest {
     private val failures = mutableListOf<String>()
 
     /** One screen of the walkthrough. A failure is recorded with a screenshot, and the walkthrough goes on. */
+    /** The CI emulator sometimes shows "X isn't responding" over the app; that is the emulator, not the app. */
+    private fun dismissSystemDialogs() {
+        repeat(3) { device.findObject(By.text("Wait"))?.click() ?: return; Thread.sleep(500) }
+    }
+
     private fun step(name: String, block: () -> Unit) {
+        dismissSystemDialogs()
         try { block() } catch (e: Throwable) {
             failures += "$name: ${e.message?.lines()?.firstOrNull()}"
             try { shot("fail-$name", 300) } catch (_: Throwable) {}
@@ -120,7 +126,9 @@ class ScreenshotTest {
                 // 0.6.2 crashed here: the time picker was opened with the application context.
                 compose.onNodeWithTag("main-list").performScrollToNode(hasText("תזכיר לי להוציא את הרכב", substring = true))
                 compose.onNodeWithText("תזכיר לי להוציא את הרכב", substring = true).performClick()
-                check(device.wait(Until.hasObject(By.clazz("android.widget.TimePicker")), 10_000)) { "time picker did not open" }
+                val opened = device.wait(Until.hasObject(By.clazz("android.widget.TimePicker")), 10_000) ||
+                    run { dismissSystemDialogs(); device.wait(Until.hasObject(By.clazz("android.widget.TimePicker")), 10_000) }
+                check(opened) { "time picker did not open" }
                 shot("05a-move-reminder-picker")
                 device.findObject(By.res("android:id/button1")).click()
                 waitForText("להוציא עד")
