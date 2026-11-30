@@ -612,9 +612,11 @@ fun ParkingScreen(
                     // A spot that must be left by a set time: a close-to-home lot sets it by itself, anything else by hand.
                     if (s != null) {
                         var moveAt by remember(s.time, events.firstOrNull()?.type) { mutableStateOf(Reminders.moveDeadline(ctx)) }
+                        // A dialog needs the activity's window; ctx is the application context (crashed in 0.6.2).
+                        val activity = LocalContext.current
                         val pick = {
                             val start = moveAt ?: LocalDateTime.now().plusHours(2)
-                            android.app.TimePickerDialog(ctx, { _, h, m ->
+                            android.app.TimePickerDialog(activity, { _, h, m ->
                                 var t = LocalDateTime.now().withHour(h).withMinute(m).withSecond(0).withNano(0)
                                 if (!t.isAfter(LocalDateTime.now())) t = t.plusDays(1)
                                 Reminders.moveBy(ctx, t)

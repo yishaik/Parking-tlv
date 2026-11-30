@@ -16,6 +16,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import androidx.test.uiautomator.By
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,6 +115,17 @@ class ScreenshotTest {
                 shot("03-home-garages")
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 30)
                 shot("04-home-more")
+            }
+            step("move-reminder") {
+                // 0.6.2 crashed here: the time picker was opened with the application context.
+                compose.onNodeWithTag("main-list").performScrollToNode(hasText("תזכיר לי להוציא את הרכב", substring = true))
+                compose.onNodeWithText("תזכיר לי להוציא את הרכב", substring = true).performClick()
+                check(device.wait(Until.hasObject(By.clazz("android.widget.TimePicker")), 10_000)) { "time picker did not open" }
+                shot("05a-move-reminder-picker")
+                device.findObject(By.res("android:id/button1")).click()
+                waitForText("להוציא עד")
+                shot("05b-move-reminder-set")
+                compose.onNodeWithText("בטל").performClick()
             }
             step("morty") {
                 compose.onNodeWithTag("main-list").performScrollToNode(hasText("מורטי בטלגרם", substring = true))
