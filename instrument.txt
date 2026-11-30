@@ -1,0 +1,8 @@
+
+il.yishai.parking.ScreenshotTest:.
+
+Time: 76.365
+
+OK (1 test)
+
+
