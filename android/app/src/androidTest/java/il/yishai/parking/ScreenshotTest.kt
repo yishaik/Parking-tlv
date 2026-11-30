@@ -127,13 +127,6 @@ class ScreenshotTest {
                 shot("05b-move-reminder-set")
                 compose.onNodeWithText("בטל").performClick()
             }
-            step("morty") {
-                compose.onNodeWithTag("main-list").performScrollToNode(hasText("מורטי בטלגרם", substring = true))
-                compose.onNodeWithText("מורטי בטלגרם", substring = true).performClick()
-                waitForText("בלי להעתיק")
-                shot("05-morty-telegram")
-                compose.onNodeWithText("סגור").performClick()
-            }
             step("history") {
                 compose.onNodeWithTag("main-list").performScrollToNode(hasText("חניה בת״א"))
                 compose.onNodeWithContentDescription("היסטוריה").performClick()

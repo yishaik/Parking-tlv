@@ -19,8 +19,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +41,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Route
@@ -66,8 +62,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.LocalParking
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.PinDrop
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -182,6 +177,7 @@ fun ParkingScreen(
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf(UiState()) }
     var focus by remember { mutableStateOf<Int?>(null) }
+    var locatedAt by remember { mutableStateOf<LocalDateTime?>(null) }
     var spot by remember { mutableStateOf(store.load()) }
     var carName by remember { mutableStateOf(store.carDeviceName) }
     var hasBackground by remember { mutableStateOf(Perms.hasBackground(ctx)) }
@@ -194,11 +190,8 @@ fun ParkingScreen(
     var notices by remember { mutableStateOf<List<Notice>>(emptyList()) }
     var overrideUntil by remember { mutableStateOf(FreeOverride.until(ctx)) }
     var watchTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var telegramOpen by remember { mutableStateOf(false) }
     var pickCarOnMap by remember { mutableStateOf(false) }
     var crashReport by remember { mutableStateOf(CrashLog.report(ctx)) }
-    var mortyLinked by remember { mutableStateOf(Sync.mortyLinked(ctx)) }
-    LaunchedEffect(telegramOpen) { if (!telegramOpen) Sync.mortyStatus(ctx)?.let { mortyLinked = it } }
     val curbStore = remember { CurbStore(ctx) }
     var curbMarks by remember { mutableStateOf(curbStore.all()) }
     val assignedPrefs = remember { ctx.getSharedPreferences("assigned", android.content.Context.MODE_PRIVATE) }
@@ -230,7 +223,8 @@ fun ParkingScreen(
             val (garages, live) = repo.garages()
             val zone = loc?.let { repo.zoneAt(it.latitude, it.longitude) }
             state = UiState(false, loc?.latitude, loc?.longitude, zone, garages, live)
-            if (focus == null) focus = if (zone != null || repo.places.isEmpty()) HERE else 0
+            if (loc != null) locatedAt = LocalDateTime.now()
+            focus = HERE
             spot = store.load()
         }
     }
@@ -260,54 +254,6 @@ fun ParkingScreen(
         else locationPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
-    if (telegramOpen) {
-        var bot by remember { mutableStateOf(Sync.mortyBot(ctx)) }
-        var linked by remember { mutableStateOf(Sync.mortyLinked(ctx)) }
-        var result by remember { mutableStateOf<String?>(null) }
-        var busy by remember { mutableStateOf(false) }
-        var agents by remember { mutableStateOf<List<String>>(emptyList()) }
-        LaunchedEffect(Unit) { Sync.linkedAgents(ctx)?.let { agents = it; linked = "morty" in it } }
-        AlertDialog(
-            onDismissRequest = { telegramOpen = false },
-            title = { Text("מורטי בטלגרם") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (linked) {
-                        Text("מחובר. אפשר לשאול את מורטי בטלגרם איפה לחנות ליד כתובת, איפה הרכב ומה חדש.", fontSize = 14.sp)
-                        Text("תזכורות פנגו, חניון שהתפנה, חניה חינם וסיכום שבועי נשלחים גם לטלגרם.", fontSize = 14.sp)
-                    } else {
-                        Text("לחיצה על \"חבר\" פותחת את הצ'אט עם מורטי בטלגרם. לוחצים שם Start וזהו, בלי להעתיק שום טוקן.", fontSize = 14.sp)
-                        androidx.compose.material3.OutlinedTextField(bot, { bot = it }, singleLine = true, label = { Text("שם הבוט של מורטי") }, placeholder = { Text("@…bot") })
-                    }
-                    val others = agents.filter { it != "morty" }
-                    if (others.isNotEmpty()) Text("אייג'נטים נוספים מחוברים: ${others.joinToString()}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    result?.let { Text(it, fontWeight = FontWeight.SemiBold) }
-                }
-            },
-            confirmButton = {
-                if (linked) TextButton(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch { result = if (Sync.mortyUnlink(ctx)) { linked = false; "נותק" } else "הניתוק נכשל, נסה שוב"; busy = false }
-                }) { Text("נתק") }
-                else TextButton(enabled = !busy && bot.isNotBlank(), onClick = {
-                    busy = true
-                    Sync.setMortyBot(ctx, bot)
-                    scope.launch {
-                        Sync.mortyLinkUrl(ctx)
-                            .onSuccess { Launch.web(ctx, it); result = "בטלגרם לחץ Start. אחרי שמורטי מאשר, חזור לכאן ולחץ \"בדוק\"." }
-                            .onFailure { result = it.message }
-                        busy = false
-                    }
-                }) { Text(if (busy) "רגע…" else "חבר") }
-            },
-            dismissButton = {
-                Row {
-                    if (!linked) TextButton(onClick = { scope.launch { Sync.mortyStatus(ctx)?.let { linked = it; if (!it) result = "עוד לא מחובר" } ?: run { result = "אין חיבור לשרת" } } }) { Text("בדוק") }
-                    TextButton(onClick = { telegramOpen = false }) { Text("סגור") }
-                }
-            },
-        )
-    }
 
     if (pickCar) CarPicker(ctx, onPick = { addr, name ->
         store.carDeviceAddress = addr; store.carDeviceName = name; carName = name; pickCar = false
@@ -455,18 +401,15 @@ fun ParkingScreen(
                     CircleIcon(Icons.Outlined.Map, "מפה", cardColor, MaterialTheme.colorScheme.onSurface) { showMap = true }
                     Spacer(Modifier.width(8.dp))
                     CircleIcon(Icons.Outlined.History, "היסטוריה", cardColor, MaterialTheme.colorScheme.onSurface) { events = history.all(); showHistory = true }
-                    Spacer(Modifier.width(8.dp))
-                    CircleIcon(Icons.Outlined.Refresh, "רענן", cardColor, MaterialTheme.colorScheme.onSurface) { refresh() }
                 }
             }
 
             item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("כאן", Icons.Outlined.MyLocation, f == HERE, cardColor) { focus = HERE }
-                    repo.places.forEachIndexed { i, p ->
-                        Pill(p.label, if (i == 0) Icons.Outlined.Home else Icons.Outlined.Work, f == i, cardColor) { focus = i }
-                    }
-                }
+                // Everything on the screen is for where you are now; this takes a fresh GPS fix.
+                Pill(
+                    if (state.loading) "מאתר מיקום…" else "רענן מיקום" + (locatedAt?.let { " · עודכן ${it.format(DateTimeFormatter.ofPattern("HH:mm"))}" } ?: ""),
+                    Icons.Outlined.MyLocation, false, cardColor,
+                ) { if (!state.loading) refresh() }
             }
 
             item {
@@ -589,6 +532,11 @@ fun ParkingScreen(
                                 s == null -> "לא שמור מקום חניה"
                                 state.myLat != null -> "${s.timeText()} · ${distanceText(Geo.distance(state.myLat!!, state.myLon!!, s.lat, s.lon))}"
                                 else -> s.timeText()
+                            }
+                            if (s != null) {
+                                val street = events.firstOrNull()?.street ?: repo.streetNear(s.lat, s.lon)
+                                val address by produceState(Address.cached(ctx, s.lat, s.lon), s.lat, s.lon) { value = Address.of(ctx, s.lat, s.lon, street) }
+                                (address?.let { "ליד $it" } ?: street)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                             }
                             Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -731,21 +679,6 @@ fun ParkingScreen(
                             TextButton(onClick = { CrashLog.clear(ctx); crashReport = null }) { Text("נקה") }
                         }
                     }
-                }
-            }
-
-            item {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cardColor).clickable { telegramOpen = true }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, null)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("מורטי בטלגרם", fontWeight = FontWeight.SemiBold)
-                        Text(if (mortyLinked) "מחובר · התראות נשלחות גם לטלגרם" else "חיבור בלחיצה: שאלות חניה והתראות בטלגרם", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 

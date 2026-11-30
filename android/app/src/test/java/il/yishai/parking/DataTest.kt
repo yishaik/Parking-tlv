@@ -49,4 +49,12 @@ class DataTest {
         val noZone = e.copy(zone = null, street = null, type = null, search = null)
         assertEquals(noZone, ParkingEvent.fromJson(noZone.toJson()))
     }
+
+    @Test fun addressPrefersTheCarsStreet() {
+        val near = listOf("יוצ\"ר 5" to 12.0, "נורדאו 86" to 18.0, "נורדאו 84" to 25.0)
+        org.junit.Assert.assertEquals("נורדאו 86", Address.pick(near, "נורדאו"))
+        org.junit.Assert.assertEquals("יוצ\"ר 5", Address.pick(near, null))
+        org.junit.Assert.assertEquals("יוצ\"ר 5", Address.pick(near, "בן יהודה"))
+        org.junit.Assert.assertNull(Address.pick(emptyList(), "נורדאו"))
+    }
 }

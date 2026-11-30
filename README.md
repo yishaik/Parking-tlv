@@ -26,7 +26,7 @@
 <td align="center"><img src="docs/screenshots/08-map-mark-curb.png" width="250"><br>סימון מדרכה במפה</td>
 </tr>
 <tr>
-<td align="center"><img src="docs/screenshots/05-morty-telegram.png" width="250"><br>חיבור למורטי בטלגרם</td>
+<td align="center"><img src="docs/screenshots/05b-move-reminder-set.png" width="250"><br>כתובת הרכב ותזכורת להוציא אותו</td>
 <td align="center"><img src="docs/screenshots/09-home-dark.png" width="250"><br>מצב כהה</td>
 <td align="center"><img src="docs/screenshots/10-history-dark.png" width="250"><br>היסטוריה במצב כהה</td>
 </tr>
@@ -43,7 +43,7 @@
 3. **שמירה אוטומטית:** במסך הראשי ← "הפעל שמירה אוטומטית" ← בוחרים את הבלוטות' של הרכב.
 4. **Android Auto:** אפליקציה שלא הותקנה מ-Play צריכה אישור חד-פעמי:
    - נכנסים להגדרות Android Auto ← לוחצים 10 פעמים על "גרסה" ← "מקורות לא ידועים".
-5. **מורטי בטלגרם (רשות):** "מורטי בטלגרם" ← "חבר" ← Start בטלגרם. בלי להעתיק טוקן.
+5. **מורטי בטלגרם:** כבר מחובר. הכפתור הוסר מהמסך הראשי ב-0.6.3; החיבור וההתראות לטלגרם ממשיכים לעבוד.
 
 ## שימוש
 
