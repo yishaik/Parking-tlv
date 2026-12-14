@@ -52,19 +52,27 @@ data class ParkingEvent(
     val type: String?,
     val search: String?,
     val synced: Boolean = false,
+    /** Street address of the spot ("נורדאו 86"): from the city's address layer, the lot's address, or typed by the owner. */
+    val address: String? = null,
+    /** Name of the parking lot, when the car is in one (garage or close-to-home lot). */
+    val lot: String? = null,
 ) {
+    /** One line for where the car is: the lot, then the address (or the street when there is no address yet). */
+    fun placeText(): String? = listOfNotNull(lot?.let { lotLabel(it) }, address ?: street).joinToString(" · ").ifBlank { null }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("lat", lat); put("lon", lon); put("time", time); put("source", source)
         put("zone", zone ?: JSONObject.NULL); put("street", street ?: JSONObject.NULL)
         put("type", type ?: JSONObject.NULL); put("search", search ?: JSONObject.NULL); put("synced", synced)
+        put("address", address ?: JSONObject.NULL); put("lot", lot ?: JSONObject.NULL)
     }
 
     companion object {
-        private fun JSONObject.optStr(k: String) = if (isNull(k)) null else optString(k)
+        private fun JSONObject.optStr(k: String) = if (!has(k) || isNull(k)) null else optString(k).ifBlank { null }
         fun fromJson(o: JSONObject) = ParkingEvent(
             o.getString("id"), o.getDouble("lat"), o.getDouble("lon"), o.getLong("time"), o.optString("source"),
             if (o.isNull("zone")) null else o.getInt("zone"), o.optStr("street"), o.optStr("type"), o.optStr("search"),
-            o.optBoolean("synced", false),
+            o.optBoolean("synced", false), o.optStr("address"), o.optStr("lot"),
         )
     }
 }
@@ -103,6 +111,7 @@ object Parking {
         if (source != "manual") Notifications.askType(app, e.id, e.street)
         AppScope.io.launch {
             if (e.street == null) streetAt(app, lat, lon)?.let { s -> history.update(e.id) { it.copy(street = s) } }
+            fillAddress(app, e.id)
             try { ParkingWidget().updateAll(app) } catch (x: Exception) { CrashLog.error("widget update", x) }
             Sync.push(app)
         }
@@ -120,39 +129,58 @@ object Parking {
         if (last == null || System.currentTimeMillis() - last.time > 12 * 3600_000L) return record(app, lat, lon, "map")
         val repo = ParkingRepository.get(app)
         val zone = repo.zoneAt(lat, lon)
-        history.update(last.id) { it.copy(lat = lat, lon = lon, zone = zone, street = repo.streetNear(lat, lon), synced = false) }
+        // The address belongs to the old point; a lot stays only if it is near the corrected spot.
+        val keepLot = last.lot?.takeIf { name -> Lots.near(repo, lat, lon, radius = 300.0).any { Lots.sameName(it.name, name) } }
+        history.update(last.id) { it.copy(lat = lat, lon = lon, zone = zone, street = repo.streetNear(lat, lon), address = null, lot = keepLot, synced = false) }
         LastSpotStore(app).save(lat, lon, last.source, last.time)
         val type = SpotType.of(last.type)
-        if (type == SpotType.CLOSE_TO_HOME) closeToHomeDeadline(app, lat, lon)
+        if (type == SpotType.CLOSE_TO_HOME) closeToHomeDeadline(app, lat, lon, keepLot)
         if (type != SpotType.GARAGE && type != SpotType.CLOSE_TO_HOME && type != SpotType.PRIVATE) {
             val others = history.all().filter { it.id != last.id }
             Reminders.schedule(app, repo.rules, zone, repo.onPermitBoundary(lat, lon), freeMinutesUsedToday(repo.rules, others))
         }
         AppScope.io.launch {
+            fillAddress(app, last.id)
             try { ParkingWidget().updateAll(app) } catch (x: Exception) { CrashLog.error("widget update", x) }
             Sync.push(app)
         }
         return history.get(last.id)!!
     }
 
-    /** Saves the parking type (from the app or the notification), adds the curb to the map, sets type-specific reminders. */
-    fun classify(ctx: Context, id: String, type: SpotType?, search: SearchTime?) {
+    /**
+     * Saves the parking type (from the app or the notification), adds the curb to the map, sets type-specific reminders.
+     * In a lot, [lot] is the one the owner picked; from the notification (null) the nearest known lot is used.
+     * [lotChosen] means [lot] came from the sheet (null = not on the list). [address] is the owner's text from the sheet; null keeps the one found (or the lot's address).
+     */
+    fun classify(ctx: Context, id: String, type: SpotType?, search: SearchTime?, lot: ParkingLot? = null, address: String? = null, lotChosen: Boolean = false) {
         val app = ctx.applicationContext
         val history = HistoryStore(app)
         val ev = history.get(id) ?: return
-        history.update(id) { it.copy(type = type?.key, search = search?.key ?: it.search, synced = false) }
+        val inLot = type == SpotType.GARAGE || type == SpotType.CLOSE_TO_HOME
+        val pickedLot = when {
+            !inLot -> null
+            lotChosen -> lot // the owner's choice in the sheet, "not on the list" included
+            else -> lot ?: Lots.near(ParkingRepository.get(app), ev.lat, ev.lon, closeToHome = type == SpotType.CLOSE_TO_HOME, radius = 120.0).firstOrNull()
+        }
+        val lotName = if (!inLot) null else if (lotChosen) lot?.name else pickedLot?.name ?: ev.lot
+        val newAddress = address?.trim()?.ifBlank { null } ?: pickedLot?.address?.ifBlank { null } ?: ev.address
+        history.update(id) { it.copy(type = type?.key, search = search?.key ?: it.search, lot = lotName, address = newAddress, synced = false) }
         CurbType.fromSpot(type)?.let { c -> CurbStore(app).add(ev.lat, ev.lon, c, ev.street ?: ParkingRepository.get(app).streetNear(ev.lat, ev.lon), "parking") }
         if (type == SpotType.SHORT_TERM) Reminders.shortTerm(app, ev.time)
         if (type == SpotType.GARAGE || type == SpotType.CLOSE_TO_HOME || type == SpotType.PRIVATE) Reminders.cancelAll(app)
-        if (type == SpotType.CLOSE_TO_HOME) closeToHomeDeadline(app, ev.lat, ev.lon)
-        AppScope.io.launch { Sync.push(app) }
+        if (type == SpotType.CLOSE_TO_HOME) closeToHomeDeadline(app, ev.lat, ev.lon, lotName)
+        AppScope.io.launch {
+            try { ParkingWidget().updateAll(app) } catch (x: Exception) { CrashLog.error("widget update", x) }
+            Sync.push(app)
+        }
     }
 
     /** In a close-to-home lot the car must be out when the free hours end; the lot's own hours come from the permit letter. */
-    fun closeToHomeDeadline(ctx: Context, lat: Double, lon: Double) {
+    fun closeToHomeDeadline(ctx: Context, lat: Double, lon: Double, lotName: String? = null) {
         val repo = ParkingRepository.get(ctx)
-        val lot = repo.nightLots.minByOrNull { Geo.distance(lat, lon, it.lat, it.lon) }
-            ?.takeIf { Geo.distance(lat, lon, it.lat, it.lon) <= 250 }
+        val lot = lotName?.let { n -> repo.nightLots.firstOrNull { Lots.sameName(it.name, n) } }
+            ?: repo.nightLots.minByOrNull { Geo.distance(lat, lon, it.lat, it.lon) }
+                ?.takeIf { Geo.distance(lat, lon, it.lat, it.lon) <= 250 }
         val hours = lot?.let { repo.rules.permit.hoursOf(it.name) } ?: "default"
         val deadline = repo.rules.closeToHomeUntil(java.time.LocalDateTime.now(), hours) ?: return
         Reminders.moveBy(ctx, deadline, lot?.name?.replace("חניון", "")?.trim()?.let { "חניון $it" })
@@ -178,6 +206,16 @@ object Parking {
             while (t.isBefore(end) && used < rules.outsideFreeMinutes) { if (rules.isPaid(g, t)) used++; t = t.plusMinutes(1) }
         }
         return used.coerceAtMost(rules.outsideFreeMinutes)
+    }
+
+    /** Looks up the spot's street address once (city address layer) unless the owner already has one. */
+    private suspend fun fillAddress(ctx: Context, id: String) {
+        val history = HistoryStore(ctx)
+        val e = history.get(id) ?: return
+        if (e.address != null) return
+        val found = Address.of(ctx, e.lat, e.lon, e.street) ?: return
+        // The owner may have typed an address while the lookup ran: never overwrite it.
+        history.update(id) { if (it.address != null || it.lat != e.lat || it.lon != e.lon) it else it.copy(address = found, synced = false) }
     }
 
     @Suppress("DEPRECATION")

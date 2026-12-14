@@ -168,6 +168,9 @@ class ParkingRepository private constructor(private val context: Context) {
         }
     }
 
+    /** Ahuzot HaHof garages from the bundled snapshot, for when the live list is not at hand (a notification, a worker). */
+    val garageSnapshot: List<Garage> by lazy { parseGarages(features("garages.json")) }
+
     /** City public lots (556) plus OSM parking amenities that are not private. */
     val otherLots: List<OtherLot> by lazy {
         val out = mutableListOf<OtherLot>()

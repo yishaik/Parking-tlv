@@ -69,7 +69,17 @@ export async function loadData(force = false) {
 export interface Event {
   id: string; lat: number; lon: number; time: number; source: string;
   zone: number | null; street: string | null; type: string | null; search: string | null;
+  /** Street address of the spot (city address layer, the lot's address, or typed by the owner). App 0.6.4+. */
+  address?: string | null;
+  /** Parking lot name when the car is in one. App 0.6.4+. */
+  lot?: string | null;
 }
+
+/** "אסותא" and "חניון אסותא" are one lot; shown with the word חניון once (same as the app). */
+export const lotLabel = (name: string) => (name.trim().startsWith("חניון") ? name.trim() : `חניון ${name.trim()}`);
+
+/** One line for where a parking was: the lot, then the address or the street. */
+export const placeText = (e: Event) => [e.lot ? lotLabel(e.lot) : null, e.address ?? e.street].filter(Boolean).join(" · ") || null;
 export interface Curb { id: string; lat: number; lon: number; type: string; street: string | null; time: number; source: string }
 
 export const TYPE_LABELS: Record<string, string> = {
@@ -226,12 +236,15 @@ export function stats(events: Event[], near?: { lat: number; lon: number; radius
   for (const e of list) if (e.type) byType[TYPE_LABELS[e.type] ?? e.type] = (byType[TYPE_LABELS[e.type] ?? e.type] ?? 0) + 1;
   const streets = new Map<string, Event[]>();
   for (const e of searched) if (e.street) streets.set(e.street, [...(streets.get(e.street) ?? []), e]);
+  const byLot: Record<string, number> = {};
+  for (const e of list) if (e.lot) byLot[lotLabel(e.lot)] = (byLot[lotLabel(e.lot)] ?? 0) + 1;
   const buckets = new Map<string, Event[]>();
   for (const e of searched) buckets.set(bucket(e.time), [...(buckets.get(bucket(e.time)) ?? []), e]);
   return {
     parkings: list.length,
     averageSearchMinutes: avg(searched),
     byType,
+    byLot,
     fastestStreets: [...streets.entries()].map(([street, l]) => ({ street, parkings: l.length, averageSearchMinutes: avg(l) }))
       .sort((a, b) => a.averageSearchMinutes! - b.averageSearchMinutes! || b.parkings - a.parkings).slice(0, 8),
     byTimeOfDay: Object.fromEntries([...buckets.entries()].map(([b, l]) => [b, { parkings: l.length, averageSearchMinutes: avg(l) }])),
