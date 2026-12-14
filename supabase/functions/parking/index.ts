@@ -1,7 +1,7 @@
 import postgres from "npm:postgres@3.4.5";
 import {
   GIS, autotelNear, curbMapNear, data, dataSource, garagesNear, israelNow, loadData, loadingSignsNear, mapsLink, otherLotsNear, parkingNearDestination,
-  parseGarages, parseLocal, rules, stats, streetCost, TYPE_LABELS, zoneAt, type Curb, type Event, type Garage,
+  parseGarages, parseLocal, placeText, rules, stats, streetCost, TYPE_LABELS, zoneAt, type Curb, type Event, type Garage,
 } from "./tools.ts";
 import { fetchNotices } from "./notices.ts";
 import { TOOLS } from "./catalog.ts";
@@ -139,9 +139,9 @@ async function callTool(name: string, a: Record<string, any>, store: Store): Pro
     case "where_is_my_car": {
       const e = (await store.events(1))[0];
       if (!e) return { error: "No saved parking spot" };
-      return { ...e, typeLabel: e.type ? TYPE_LABELS[e.type] : null, savedAtIsrael: israelNow(new Date(e.time)).toISOString().slice(0, 16), walk: mapsLink(e.lat, e.lon, "walking"), zoneNow: zoneAt(e.lat, e.lon), autotelNearby: autotelNear(e.lat, e.lon, 30) };
+      return { ...e, address: e.address ?? null, lot: e.lot ?? null, place: placeText(e), typeLabel: e.type ? TYPE_LABELS[e.type] : null, savedAtIsrael: israelNow(new Date(e.time)).toISOString().slice(0, 16), walk: mapsLink(e.lat, e.lon, "walking"), zoneNow: zoneAt(e.lat, e.lon), autotelNearby: autotelNear(e.lat, e.lon, 30) };
     }
-    case "parking_history": return (await store.events(a.limit ?? 50)).map((e) => ({ ...e, typeLabel: e.type ? TYPE_LABELS[e.type] : null, timeIsrael: israelNow(new Date(e.time)).toISOString().slice(0, 16) }));
+    case "parking_history": return (await store.events(a.limit ?? 50)).map((e) => ({ ...e, address: e.address ?? null, lot: e.lot ?? null, place: placeText(e), typeLabel: e.type ? TYPE_LABELS[e.type] : null, timeIsrael: israelNow(new Date(e.time)).toISOString().slice(0, 16) }));
     case "parking_stats": return stats(await store.events(), a.lat != null && a.lon != null ? { lat: a.lat, lon: a.lon, radius: a.radiusMeters ?? 500 } : undefined);
     case "parking_near_destination": {
       let dest: { lat: number; lon: number; label?: string } | null = a.lat != null && a.lon != null ? { lat: a.lat, lon: a.lon, label: a.address } : null;

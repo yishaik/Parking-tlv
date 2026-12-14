@@ -3,7 +3,7 @@ import { describe, expect, it, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   curbMapNear, garagesNear, residentDiscount, israelNow, loadingSignsNear, onPermitBoundary, otherLotsNear, parkingNearDestination, parseGarages,
-  parseLocal, setData, stats, streetCost, zoneAt, type Event,
+  lotLabel, parseLocal, placeText, setData, stats, streetCost, zoneAt, type Event,
 } from "../supabase/functions/parking/tools.ts";
 
 const snap = (n: string) => JSON.parse(readFileSync(`data/${n}.json`, "utf8")).features;
@@ -84,6 +84,16 @@ describe("function tools", () => {
     const ev = (street: string, search: string, type: string): Event => ({ id: street + search, lat: NORDAU.lat, lon: NORDAU.lon, time: Date.parse("2026-11-20T17:00:00Z"), source: "manual", zone: 9, street, type, search });
     const s = stats([ev("נורדאו", "0", "blue_white"), ev("נורדאו", "5", "blue_white"), ev("אוסישקין", "30", "garage")]);
     expect(s.fastestStreets[0].street).toBe("נורדאו");
+  });
+
+  it("keeps the lot and address of a parking (app 0.6.4+) and still reads older rows", () => {
+    const base: Event = { id: "l1", lat: NORDAU.lat, lon: NORDAU.lon, time: Date.now(), source: "manual", zone: 9, street: "נורדאו", type: "garage", search: "5" };
+    const inLot: Event = { ...base, lot: "בזל", address: "בזל 31" };
+    expect(placeText(inLot)).toBe("חניון בזל · בזל 31");
+    expect(placeText({ ...base, lot: "חניון אסותא" })).toBe("חניון אסותא · נורדאו");
+    expect(placeText(base)).toBe("נורדאו");
+    expect(lotLabel("חניון בזל")).toBe("חניון בזל");
+    expect(stats([inLot, { ...inLot, id: "l2", lot: "חניון בזל" }, base]).byLot).toEqual({ "חניון בזל": 2 });
   });
 });
 

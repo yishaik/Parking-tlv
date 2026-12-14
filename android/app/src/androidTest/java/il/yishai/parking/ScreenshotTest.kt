@@ -87,8 +87,10 @@ class ScreenshotTest {
         for (i in 1..26) {
             val (street, p) = streets[i % streets.size]
             val lat = p.first + (i % 3 - 1) * 0.00015; val lon = p.second + (i % 2) * 0.0001
+            val type = types[i % types.size]
+            val lot = when (type) { SpotType.GARAGE -> "בזל"; SpotType.CLOSE_TO_HOME -> "חניון רידינג מערב"; else -> null }
             history.add(ParkingEvent("sample-$i", lat, lon, now - i * 19L * 3600_000L, listOf("bluetooth", "android-auto", "manual")[i % 3],
-                repo.zoneAt(lat, lon), street, types[i % types.size].key, searches[i % searches.size], synced = true))
+                repo.zoneAt(lat, lon), street, type.key, searches[i % searches.size], synced = true, lot = lot))
         }
         // The newest parking has no curb color yet: the app asks for it on open.
         val (lastStreet, last) = streets[1]
@@ -111,6 +113,10 @@ class ScreenshotTest {
                 // Right after parking: the curb color sheet opens by itself.
                 waitForText("מה צבע המדרכה")
                 shot("01-after-parking-curb-color")
+                // In a lot: the sheet asks which lot, and the address can be corrected.
+                compose.onAllNodes(hasText("חניון", substring = false))[0].performClick()
+                waitForText("באיזה חניון")
+                shot("01b-after-parking-lot")
                 device.pressBack()
             }
             step("home") {

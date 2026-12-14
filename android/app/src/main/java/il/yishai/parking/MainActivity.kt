@@ -293,8 +293,9 @@ fun ParkingScreen(
     )
 
     classifying?.let { ev ->
-        ClassifySheet(ev, onSave = { t, sTime ->
-            Parking.classify(ctx, ev.id, t, sTime)
+        ClassifySheet(ev, lotsFor = { t -> Lots.near(repo, ev.lat, ev.lon, state.garages, closeToHome = t == SpotType.CLOSE_TO_HOME) }, onSave = { c ->
+            Parking.classify(ctx, ev.id, c.type, c.search, c.lot, c.address, lotChosen = true)
+            spot = store.load()
             Notifications.cancel(ctx, Notifications.ID_CLASSIFY)
             events = history.all(); curbMarks = curbStore.all(); classifying = null
         }, onDismiss = {
@@ -533,10 +534,18 @@ fun ParkingScreen(
                                 else -> s.timeText()
                             }
                             if (s != null) {
-                                val street = events.firstOrNull()?.street ?: repo.streetNear(s.lat, s.lon)
+                                // The saved parking's own lot and address win; otherwise the address found for the spot.
+                                val last = events.firstOrNull()?.takeIf { it.time == s.time || (it.lat == s.lat && it.lon == s.lon) }
+                                val street = last?.street ?: repo.streetNear(s.lat, s.lon)
                                 var address by remember(s.lat, s.lon) { mutableStateOf(Address.cached(ctx, s.lat, s.lon)) }
-                                LaunchedEffect(s.lat, s.lon) { Address.of(ctx, s.lat, s.lon, street)?.let { address = it } }
-                                (address?.let { "ליד $it" } ?: street)?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                                LaunchedEffect(s.lat, s.lon) { if (last?.address == null) Address.of(ctx, s.lat, s.lon, street)?.let { address = it } }
+                                val addr = last?.address ?: address
+                                val line = when {
+                                    last?.lot != null -> listOfNotNull(lotLabel(last.lot), addr).joinToString(" · ")
+                                    addr != null -> "ליד $addr"
+                                    else -> street
+                                }
+                                line?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                             }
                             Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -549,7 +558,8 @@ fun ParkingScreen(
                             if (state.myLat != null) { val e = Parking.record(ctx, state.myLat!!, state.myLon!!, "manual"); spot = store.load(); events = history.all(); classifying = e }
                         }
                         if (s != null) SoftButton("שתף", Icons.Outlined.Share, Modifier.weight(1f), dark) {
-                            ctx.startActivity(shareCarIntent(s, events.firstOrNull()?.street ?: repo.streetNear(s.lat, s.lon)))
+                            val last = events.firstOrNull()?.takeIf { it.time == s.time || (it.lat == s.lat && it.lon == s.lon) }
+                            ctx.startActivity(shareCarIntent(s, last?.placeText() ?: Address.cached(ctx, s.lat, s.lon) ?: repo.streetNear(s.lat, s.lon)))
                         }
                         if (s != null) SoftButton("מחק", Icons.Outlined.Delete, Modifier.weight(1f), dark) { store.clear(); spot = null }
                     }

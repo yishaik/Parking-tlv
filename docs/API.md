@@ -65,8 +65,8 @@ https://vybivdkskrkafcuedvbg.supabase.co/functions/v1/parking
 | כלי | ארגומנטים | מה מחזיר |
 |---|---|---|
 | `parking_near_destination` | `address` או `lat`+`lon`, `arrival`, `minutes` | חוק הרחוב והעלות ביעד, חניונים עם תפוסה חיה, חניונים "קרוב לבית" שמשויכים לבעלים, חניונים נוספים, תמרורי פריקה וטעינה, אוטותל, סימוני מדרכה, היסטוריה וחדשות ליד היעד. כולל רשימת `options` מסודרת מהזול ליקר. |
-| `where_is_my_car` | – | החניה האחרונה, עם קישור לניווט רגלי |
-| `parking_history` | `limit` | היסטוריית חניות |
+| `where_is_my_car` | – | החניה האחרונה: כתובת, שם החניון אם חנית בחניון (`lot`), ושורה מוכנה (`place`), עם קישור לניווט רגלי |
+| `parking_history` | `limit` | היסטוריית חניות, כולל `address`, `lot` ו-`place` (מ-0.6.4) |
 | `parking_stats` | `lat`, `lon`, `radiusMeters` (רשות) | חניות לפי סוג, הרחובות שבהם החיפוש היה הכי מהיר, חיפוש לפי שעה ביום |
 | `curb_map_near` | `lat`, `lon`, `radiusMeters` | סימוני מדרכה לפי רחוב |
 | `garages_near` | `lat`, `lon`, `radiusMeters` | חניוני אחוזות החוף עם תפוסה, תעריפים והנחת תושב |

@@ -36,6 +36,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,12 +145,35 @@ private fun SpotTiles(types: List<SpotType>, selected: SpotType?, onPick: (SpotT
     }
 }
 
-/** Bottom sheet shown after parking: pick the sign picture and how long the search took. */
+/** Result of the after-parking sheet. [lot] is null when the owner chose "not on the list" or the spot is not in a lot. */
+data class Classification(val type: SpotType?, val search: SearchTime?, val lot: ParkingLot?, val address: String?)
+
+private fun SpotType?.inLot() = this == SpotType.GARAGE || this == SpotType.CLOSE_TO_HOME
+
+/**
+ * Bottom sheet shown after parking: pick the sign picture and how long the search took.
+ * In a lot it also asks which lot; the address is shown and can be corrected by hand.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ClassifySheet(event: ParkingEvent, onSave: (SpotType?, SearchTime?) -> Unit, onDismiss: () -> Unit) {
+fun ClassifySheet(event: ParkingEvent, lotsFor: (SpotType) -> List<ParkingLot>, onSave: (Classification) -> Unit, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var type by remember { mutableStateOf(SpotType.of(event.type)) }
     var search by remember { mutableStateOf(SearchTime.of(event.search)) }
+    val lots = remember(type) { type?.takeIf { it.inLot() }?.let(lotsFor).orEmpty() }
+    // The saved lot, else the nearest one when it is close enough to be a fair guess (underground GPS drifts).
+    var lot by remember(type) { mutableStateOf(lots.firstOrNull { l -> event.lot?.let { Lots.sameName(it, l.name) } == true } ?: lots.firstOrNull()?.takeIf { it.distance <= 150 }) }
+    var address by remember { mutableStateOf(event.address.orEmpty()) }
+    var addressEdited by remember { mutableStateOf(false) }
+    var geo by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(event.id) { geo = Address.of(ctx, event.lat, event.lon, event.street) }
+    // Until the owner types: a lot's own address, otherwise the saved address (when it was not a lot's) or the one found by location.
+    LaunchedEffect(type, lot, geo) {
+        if (addressEdited) return@LaunchedEffect
+        val l = lot
+        address = if (type.inLot() && l != null && l.address.isNotBlank()) l.address
+        else event.address?.takeIf { event.lot == null } ?: geo ?: address
+    }
     var photoNote by remember { mutableStateOf<String?>(null) }
     val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicturePreview()) { bmp ->
         if (bmp == null) return@rememberLauncherForActivityResult
@@ -166,6 +190,26 @@ fun ClassifySheet(event: ParkingEvent, onSave: (SpotType?, SearchTime?) -> Unit,
             SpotTiles(SpotType.curbs, type) { type = it }
             Text("או שחנית מחוץ לרחוב", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SpotTiles(SpotType.offStreet, type) { type = it }
+            if (type.inLot()) {
+                Text("באיזה חניון?", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (lots.isEmpty()) Text("לא מצאתי חניון מוכר ליד המיקום. אפשר לכתוב את הכתובת למטה.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))) {
+                    buildList<ParkingLot?> { addAll(lots); add(null) }.forEach { l ->
+                        val sel = lot == l
+                        Row(
+                            Modifier.fillMaxWidth().background(if (sel) Color(0xFF3B82F6).copy(alpha = 0.12f) else Color.Transparent)
+                                .clickable { lot = l }.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(l?.let { lotLabel(it.name) } ?: "חניון אחר / לא ברשימה", fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+                                if (l != null) Text(listOf(l.address, l.kind, "${l.distance.toInt()} מ׳").filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (sel) Text("✓", color = Color(0xFF3B82F6), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
             Text("כמה זמן חיפשת?", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SearchTime.entries.forEach { s ->
@@ -178,8 +222,18 @@ fun ClassifySheet(event: ParkingEvent, onSave: (SpotType?, SearchTime?) -> Unit,
                     )
                 }
             }
+            Text("כתובת", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            androidx.compose.material3.OutlinedTextField(
+                value = address,
+                onValueChange = { address = it; addressEdited = true },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("למשל נורדאו 86") },
+                supportingText = { Text(if (addressEdited) "הכתובת שכתבת תישמר" else "לפי המיקום. אפשר לתקן.") },
+            )
             Box(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.onSurface).clickable { onSave(type, search) },
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.onSurface)
+                    .clickable { onSave(Classification(type, search, if (type.inLot()) lot else null, address.trim().ifBlank { null })) },
                 contentAlignment = Alignment.Center,
             ) { Text("שמור", color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
         }
@@ -225,7 +279,7 @@ fun HistoryScreen(cardColor: Color, onBack: () -> Unit, onEdit: (ParkingEvent) -
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(listOfNotNull(e.street, e.zone?.let { "אזור $it" }).joinToString(" · ").ifBlank { "מיקום שמור" }, fontWeight = FontWeight.SemiBold)
+                        Text(listOfNotNull(e.placeText(), e.zone?.let { "אזור $it" }).joinToString(" · ").ifBlank { "מיקום שמור" }, fontWeight = FontWeight.SemiBold)
                         val parts = listOfNotNull(fmt.format(Date(e.time)), t?.label ?: "לא סומן", SearchTime.of(e.search)?.let { "חיפוש: ${it.label}" })
                         Text(parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -262,6 +316,13 @@ private fun StatsCard(events: List<ParkingEvent>, cardColor: Color) {
                     Spacer(Modifier.width(8.dp))
                     Text("${list.size}", fontSize = 13.sp)
                 }
+            }
+        }
+        val byLot = events.mapNotNull { it.lot }.groupingBy { lotLabel(it) }.eachCount().entries.sortedByDescending { it.value }.take(5)
+        if (byLot.isNotEmpty()) {
+            Text("חניונים", fontWeight = FontWeight.SemiBold)
+            byLot.forEach { (name, n) ->
+                Row { Text(name, Modifier.weight(1f), fontSize = 13.sp); Text("$n חניות", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         val fastStreets = searched.filter { it.street != null }.groupBy { it.street!! }

@@ -50,6 +50,35 @@ class DataTest {
         assertEquals(noZone, ParkingEvent.fromJson(noZone.toJson()))
     }
 
+    @Test fun parkingEventKeepsLotAndAddress() {
+        val e = ParkingEvent("id2", 32.09, 34.78, 1_700_000_000_000, "bluetooth", 9, "נורדאו", "garage", null, address = "נורדאו 86", lot = "חניון אסותא")
+        assertEquals(e, ParkingEvent.fromJson(e.toJson()))
+        assertEquals("חניון אסותא · נורדאו 86", e.placeText())
+        assertEquals("נורדאו", e.copy(address = null, lot = null).placeText())
+    }
+
+    /** Rows saved by 0.6.3 and earlier have no address or lot. */
+    @Test fun oldHistoryRowsStillLoad() {
+        val old = JSONObject("""{"id":"x","lat":32.09,"lon":34.78,"time":1,"source":"manual","zone":9,"street":"נורדאו","type":null,"search":null,"synced":true}""")
+        val e = ParkingEvent.fromJson(old)
+        assertNull(e.address); assertNull(e.lot); assertTrue(e.synced)
+    }
+
+    @Test fun lotNamesMatchAcrossLayers() {
+        assertEquals("חניון אסותא", lotLabel("אסותא"))
+        assertEquals("חניון אסותא", lotLabel("חניון אסותא"))
+        assertTrue(Lots.sameName("אסותא", "חניון  אסותא"))
+        val rows = listOf(
+            ParkingLot("חניון אסותא", "", 32.09, 34.78, "קרוב לבית", 20.0),
+            ParkingLot("אסותא", "ז'בוטינסקי 62", 32.0901, 34.7801, "אחוזות החוף", 30.0),
+            ParkingLot("חניון", "", 32.0902, 34.7802, "חניון", 35.0), // unnamed OSM lot with no address: nothing to show
+            ParkingLot("בזל", "בזל 31", 32.10, 34.79, "אחוזות החוף", 300.0),
+        )
+        val out = Lots.dedupe(rows)
+        assertEquals(listOf("חניון אסותא", "בזל"), out.map { it.name })
+        assertEquals("ז'בוטינסקי 62", out[0].address)
+    }
+
     @Test fun addressPrefersTheCarsStreet() {
         val near = listOf("יוצ\"ר 5" to 12.0, "נורדאו 86" to 18.0, "נורדאו 84" to 25.0)
         org.junit.Assert.assertEquals("נורדאו 86", Address.pick(near, "נורדאו"))
