@@ -768,6 +768,7 @@ private fun SoftButton(label: String, icon: ImageVector, modifier: Modifier, dar
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GarageRow(
     g: Garage, night: NightLot?, open: Boolean, assignedNote: String?, discount: Int, exception: String?, watching: Boolean, onToggleWatch: () -> Unit,
@@ -785,7 +786,13 @@ private fun GarageRow(
                     if (watching) add("מעקב פעיל")
                     add("$discount% הנחת תושב") // per the permit letter: 50% in listed garages, 75% in the rest
                 }
-                if (tags.isNotEmpty()) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { tags.forEach { Tag(it) } }
+                FlowRow(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    tags.forEach { Tag(it) }
+                }
             }
             Text(distanceText(g.distance), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
