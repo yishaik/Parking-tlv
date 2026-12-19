@@ -1,0 +1,8 @@
+R_DEF: Internal format may change without notice
+local
+drawable ic_launcher
+string app_name
+string widget_desc
+style AppTheme
+xml automotive_app_desc
+xml parking_widget

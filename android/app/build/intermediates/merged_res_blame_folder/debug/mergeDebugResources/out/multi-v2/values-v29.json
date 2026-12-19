@@ -1,0 +1,39 @@
+{
+    "logs": [
+        {
+            "outputFile": "il.yishai.parking.app-mergeDebugResources-62:/values-v29/values-v29.xml",
+            "map": [
+                {
+                    "source": "/home/ubuntu/appforge/data/workspaces/parking-tlv/android/app/src/main/res/values-v29/themes.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "5",
+                        "endColumns": "12",
+                        "endOffsets": "261"
+                    }
+                },
+                {
+                    "source": "/home/ubuntu/.gradle/caches/8.11.1/transforms/961974b8fb2090528e428b7ee3126280/transformed/glance-appwidget-1.1.1/res/values-v29/values-v29.xml",
+                    "from": {
+                        "startLines": "2,5,19,22,25,26,27",
+                        "startColumns": "4,4,4,4,4,4,4",
+                        "startOffsets": "55,244,1048,1239,1430,1519,1585",
+                        "endLines": "4,18,21,24,25,26,27",
+                        "endColumns": "12,12,12,12,88,65,65",
+                        "endOffsets": "239,1043,1234,1425,1514,1580,1646"
+                    },
+                    "to": {
+                        "startLines": "6,9,23,26,29,30,31",
+                        "startColumns": "4,4,4,4,4,4,4",
+                        "startOffsets": "266,455,1259,1450,1641,1730,1796",
+                        "endLines": "8,22,25,28,29,30,31",
+                        "endColumns": "12,12,12,12,88,65,65",
+                        "endOffsets": "450,1254,1445,1636,1725,1791,1857"
+                    }
+                }
+            ]
+        }
+    ]
+}

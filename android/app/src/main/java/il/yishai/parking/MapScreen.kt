@@ -4,11 +4,10 @@ import android.content.Context
 import android.graphics.Color as AColor
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +23,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -50,14 +55,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.MapTileIndex
@@ -161,6 +167,8 @@ fun MapScreen(
         applyLayers(map)
     }
 
+    val panelBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -187,85 +195,191 @@ fun MapScreen(
         DisposableEffect(Unit) { onDispose { mapRef?.onDetach() } }
 
         // Header
-        Row(Modifier.statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(onClick = onBack, shape = CircleShape, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                onClick = onBack,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = panelBorder,
+                shadowElevation = 4.dp,
+            ) {
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "חזרה") }
             }
             Spacer(Modifier.width(8.dp))
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text("מפת חניה · אזור ${repo.rules.permitZone ?: ""}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("לחיצה ארוכה על מדרכה = סימון", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = panelBorder,
+                    shadowElevation = 4.dp,
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text(
+                            "מפת חניה · אזור ${repo.rules.permitZone ?: ""}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "לחיצה ארוכה על מדרכה = סימון",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (center != null || spot != null) {
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = {
+                        val target = center ?: spot?.let { it.lat to it.lon }
+                        if (target != null) mapRef?.controller?.animateTo(GeoPoint(target.first, target.second))
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    border = panelBorder,
+                    shadowElevation = 4.dp,
+                ) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.GpsFixed, "מרכז מפה", Modifier.size(20.dp))
+                    }
                 }
             }
         }
 
-        // Legend + mark-here
-        if (pickCar) Icon(Icons.Outlined.DirectionsCar, null, Modifier.align(Alignment.Center).size(36.dp), tint = Color(0xFFEF4444))
+        // Center target reticle
+        if (pickCar) {
+            Box(
+                Modifier.align(Alignment.Center).size(42.dp).clip(CircleShape)
+                    .background(Color(0xFFEF4444)).border(3.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.DirectionsCar, null, Modifier.size(22.dp), tint = Color.White)
+            }
+        } else {
+            Box(
+                Modifier.align(Alignment.Center).size(20.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.18f)).border(2.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF111827)))
+            }
+        }
+
+        // Legend + mark-here dock
         Surface(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp,
-        ) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MapLayer.entries.forEach { l ->
-                    LayerChip(Color(l.color), l.label, on = l in layers, far = l in tooFar) {
-                        layers = if (l in layers) layers - l else layers + l
-                        MapLayer.save(ctx, layers)
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = panelBorder,
+            shadowElevation = 6.dp,
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MapLayer.entries.forEach { l ->
+                        LayerChip(Color(l.color), l.label, on = l in layers, far = l in tooFar) {
+                            layers = if (l in layers) layers - l else layers + l
+                            MapLayer.save(ctx, layers)
+                        }
+                    }
+                    Legend(Color(0xFFEF4444), "הרכב שלי")
+                }
+                if (tooFar.isNotEmpty()) Text(
+                    "קרב את המפה כדי לראות: ${tooFar.joinToString { it.label }}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (odds.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Legend(Color(0xFF22C55E), "קל למצוא (${BUCKET_LABELS[bucketOf(System.currentTimeMillis())]})")
+                    Legend(Color(0xFFF59E0B), "בינוני")
+                    Legend(Color(0xFFEF4444), "קשה")
+                }
+                if (pickCar) {
+                    Text(
+                        "הזז את המפה כך שהמרכז על הרכב ולחץ \"הרכב כאן\", או לחיצה ארוכה על המקום.",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primary).clickable {
+                                val c = mapRef?.mapCenter ?: return@clickable
+                                Parking.relocate(ctx, c.latitude, c.longitude); onCarMoved()
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Outlined.DirectionsCar, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("הרכב כאן (מרכז המפה)", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                Legend(Color(0xFFEF4444), "הרכב שלי")
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${marks.size} סימונים", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Surface(
+                        onClick = {
+                            mapRef?.mapCenter?.let { c -> pending = c.latitude to c.longitude }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.MyLocation, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("סמן במרכז המפה", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                }
             }
-            if (tooFar.isNotEmpty()) Text("קרב את המפה כדי לראות: ${tooFar.joinToString { it.label }}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (odds.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Legend(Color(0xFF22C55E), "קל למצוא (${BUCKET_LABELS[bucketOf(System.currentTimeMillis())]})"); Legend(Color(0xFFF59E0B), "בינוני"); Legend(Color(0xFFEF4444), "קשה")
-            }
-            if (pickCar) Text("הזז את המפה כך שהמרכז על הרכב ולחץ \"הרכב כאן\", או לחיצה ארוכה על המקום.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (pickCar) Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.onSurface).clickable {
-                    val c = mapRef?.mapCenter ?: return@clickable
-                    Parking.relocate(ctx, c.latitude, c.longitude); onCarMoved()
-                }.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(Icons.Outlined.DirectionsCar, null, tint = MaterialTheme.colorScheme.surface)
-                Spacer(Modifier.width(8.dp))
-                Text("הרכב כאן (מרכז המפה)", color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.SemiBold)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${marks.size} סימונים", Modifier.weight(1f), fontSize = 13.sp, maxLines = 1)
-                TextButton(onClick = {
-                    val c = mapRef?.mapCenter ?: return@TextButton
-                    pending = c.latitude to c.longitude
-                }) { Icon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("סמן במרכז המפה", maxLines = 1) }
-            }
-        } }
-        Box(Modifier.align(Alignment.Center).size(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)))
+        }
     }
 
     pending?.let { (lat, lon) ->
         val street = remember(lat, lon) { repo.streetNear(lat, lon) }
         val existing = marks.firstOrNull { Geo.distance(it.lat, it.lon, lat, lon) < 8 }
         ModalBottomSheet(onDismissRequest = { pending = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(street?.let { "רחוב $it" } ?: "לא זוהה רחוב קרוב", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(street?.let { "רחוב $it" } ?: "לא זוהה רחוב קרוב", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // Forgot to save, or the saved spot is off: put the car exactly here.
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.onSurface).clickable {
-                        Parking.relocate(ctx, lat, lon); pending = null; onCarMoved()
-                    }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary).clickable {
+                            Parking.relocate(ctx, lat, lon); pending = null; onCarMoved()
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(Icons.Outlined.DirectionsCar, null, tint = MaterialTheme.colorScheme.surface)
+                    Icon(Icons.Outlined.DirectionsCar, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.width(8.dp))
-                    Text("הרכב שלי חונה כאן", color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.SemiBold)
+                    Text("הרכב שלי חונה כאן", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                 Text("מה הסימון כאן?", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CurbType.entries.forEach { t ->
+                        val chipShape = RoundedCornerShape(14.dp)
                         Row(
-                            Modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable {
-                                curbs.add(lat, lon, t, street, "map"); marks = curbs.all(); pending = null; onCurbsChanged()
-                            }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            Modifier.clip(chipShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), chipShape)
+                                .clickable {
+                                    curbs.add(lat, lon, t, street, "map"); marks = curbs.all(); pending = null; onCurbsChanged()
+                                }.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CurbSwatch(t)
@@ -274,8 +388,12 @@ fun MapScreen(
                         }
                     }
                 }
-                if (existing != null) TextButton(onClick = { curbs.delete(existing.id); marks = curbs.all(); pending = null; onCurbsChanged() }) {
-                    Text("מחק את הסימון הקיים (${CurbType.of(existing.type)?.label ?: existing.type})")
+                if (existing != null) TextButton(
+                    onClick = { curbs.delete(existing.id); marks = curbs.all(); pending = null; onCurbsChanged() },
+                ) {
+                    Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp), tint = Color(0xFFEF4444))
+                    Spacer(Modifier.width(6.dp))
+                    Text("מחק את הסימון הקיים (${CurbType.of(existing.type)?.label ?: existing.type})", color = Color(0xFFEF4444))
                 }
             }
         }
@@ -286,24 +404,26 @@ fun MapScreen(
 @Composable
 private fun LayerChip(color: Color, label: String, on: Boolean, far: Boolean, onClick: () -> Unit) {
     val alpha = if (!on) 0.35f else if (far) 0.6f else 1f
+    val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp))
-            .background(if (on) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp),
+        Modifier.clip(shape)
+            .background(if (on) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f) else Color.Transparent)
+            .border(1.dp, if (on) color.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
+            .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color.copy(alpha = alpha)))
-        Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color.copy(alpha = alpha)))
+        Spacer(Modifier.width(5.dp))
+        Text(label, fontSize = 11.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
     }
 }
 
 @Composable
 private fun Legend(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp)
+    Row(Modifier.padding(vertical = 5.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(5.dp))
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

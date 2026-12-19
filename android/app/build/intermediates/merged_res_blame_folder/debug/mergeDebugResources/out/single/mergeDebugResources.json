@@ -1,0 +1,14 @@
+[
+    {
+        "merged": "il.yishai.parking.app-debug-64:/xml_parking_widget.xml.flat",
+        "source": "il.yishai.parking.app-main-66:/xml/parking_widget.xml"
+    },
+    {
+        "merged": "il.yishai.parking.app-debug-64:/drawable_ic_launcher.xml.flat",
+        "source": "il.yishai.parking.app-main-66:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "il.yishai.parking.app-debug-64:/xml_automotive_app_desc.xml.flat",
+        "source": "il.yishai.parking.app-main-66:/xml/automotive_app_desc.xml"
+    }
+]
