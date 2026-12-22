@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">חניה ת״א</string>
-    <string name="widget_desc">הרכב שלי, חניתי כאן, הליכה לרכב</string>
-    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F3F4F6</item>
-    </style>
-</resources>
