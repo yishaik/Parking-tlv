@@ -98,6 +98,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -451,12 +452,13 @@ fun ParkingScreen(
                     // Full-strength only when the spot needs a parking app now; otherwise a quiet outline.
                     val fg = if (pangoNeeded) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                     Row(
-                        Modifier.fillMaxWidth().height(if (pangoNeeded) 52.dp else 46.dp).clip(RoundedCornerShape(16.dp))
+                        Modifier.fillMaxWidth().heightIn(min = if (pangoNeeded) 52.dp else 48.dp).clip(RoundedCornerShape(16.dp))
                             .then(
                                 if (pangoNeeded) Modifier.background(MaterialTheme.colorScheme.primary)
                                 else Modifier.border(1.dp, cardBorder, RoundedCornerShape(16.dp))
                             )
-                            .clickable { askPango = true; Launch.pango(ctx) },
+                            .clickable(role = Role.Button) { askPango = true; Launch.pango(ctx) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -467,8 +469,7 @@ fun ParkingScreen(
                             color = fg,
                             fontWeight = if (pangoNeeded) FontWeight.SemiBold else FontWeight.Medium,
                             fontSize = if (pangoNeeded) 16.sp else 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 20.sp,
                         )
                     }
                 }
@@ -499,86 +500,91 @@ fun ParkingScreen(
                     CircleIcon(
                         icon = when (themeMode) { "dark" -> Icons.Outlined.DarkMode; "light" -> Icons.Outlined.LightMode; else -> Icons.Outlined.BrightnessAuto },
                         description = when (themeMode) { "dark" -> "מצב כהה"; "light" -> "מצב בהיר"; else -> "לפי המערכת" },
-                        bg = cardColor,
-                        fg = MaterialTheme.colorScheme.onSurface,
-                        border = cardBorder,
+                        bg = Color.Transparent,
+                        fg = MaterialTheme.colorScheme.onSurfaceVariant,
                     ) { onThemeToggle() }
-                    Spacer(Modifier.width(8.dp))
-                    CircleIcon(Icons.Outlined.Map, "מפה", cardColor, MaterialTheme.colorScheme.onSurface, border = cardBorder) { showMap = true }
-                    Spacer(Modifier.width(8.dp))
-                    CircleIcon(Icons.Outlined.History, "היסטוריה", cardColor, MaterialTheme.colorScheme.onSurface, border = cardBorder) { events = history.all(); showHistory = true }
+                    CircleIcon(Icons.Outlined.Map, "מפה", Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant) { showMap = true }
+                    CircleIcon(Icons.Outlined.History, "היסטוריה", Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant) { events = history.all(); showHistory = true }
                 }
             }
 
             item {
                 // Everything on the screen is for where you are now; this takes a fresh GPS fix.
-                Pill(
+                LocationRefresh(
                     label = if (state.loading) "מאתר מיקום…" else "רענן מיקום" + (locatedAt?.let { " · עודכן ${it.format(DateTimeFormatter.ofPattern("HH:mm"))}" } ?: ""),
                     icon = Icons.Outlined.MyLocation,
                     loading = state.loading,
-                    bg = cardColor,
-                    border = cardBorder,
-                ) { if (!state.loading) refresh() }
+                ) { refresh() }
             }
 
             item {
                 val ex = explanation
                 val t = tone(ex?.freeNow, dark)
-                val locationLine = listOfNotNull(spotStreet ?: place?.label, summary?.zone?.let { "אזור $it" }).joinToString(" · ").ifBlank { null }
+                val locationLine = spotStreet ?: place?.label
                 val heroOpen = heroActionable || heroExpanded
                 val heroShape = RoundedCornerShape(24.dp)
                 Column(
                     Modifier.fillMaxWidth().clip(heroShape).background(t.container)
-                        .border(1.dp, t.strong.copy(alpha = if (dark) 0.28f else 0.18f), heroShape)
-                        .clickable(enabled = !heroActionable) { heroExpanded = !heroExpanded }
-                        .animateContentSize().padding(if (heroOpen) 18.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .clickable(enabled = !heroActionable, role = Role.Button,
+                            onClickLabel = if (heroExpanded) "הסתר פרטים" else "הצג פרטים") { heroExpanded = !heroExpanded }
+                        .animateContentSize().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("מצב חניה עכשיו", modifier = Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.text)
+                        // Plain zone label rather than a second heavy card inside the status surface.
+                        Text("אזור ${summary?.zone?.toString() ?: "–"}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = t.text)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(
-                            Modifier.size(if (heroOpen) 62.dp else 46.dp)
-                                .clip(RoundedCornerShape(if (heroOpen) 16.dp else 13.dp))
-                                .background(t.strong),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            if (heroOpen) Text("אזור", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = t.onStrong.copy(alpha = 0.9f))
-                            Text(
-                                summary?.zone?.toString() ?: "–",
-                                fontSize = if (heroOpen) 27.sp else 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = t.onStrong,
-                                lineHeight = 29.sp,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 when { state.loading && ex == null -> "מאתר מיקום…"; ex == null -> "אין מיקום"; else -> ex.headline },
-                                fontSize = if (heroOpen) 20.sp else 17.sp,
+                                fontSize = 24.sp,
+                                lineHeight = 30.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = t.text,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                listOfNotNull(locationLine, ex?.tag).joinToString(" · "),
-                                fontSize = 13.sp,
-                                color = t.text.copy(alpha = 0.85f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            val subtitle = listOfNotNull(locationLine, ex?.tag).joinToString(" · ")
+                            if (subtitle.isNotBlank()) Text(
+                                subtitle,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                color = t.text,
                             )
                         }
                         if (!heroActionable) {
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(8.dp))
                             Icon(
                                 if (heroExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                if (heroExpanded) "פחות" else "פרטים",
-                                tint = t.text,
+                                null, tint = t.text,
                             )
                         }
                     }
                     if (heroOpen && ex != null) {
+                        // Local restrictions must not be obscured by the general parking headline.
+                        localNotes.sortedByDescending { it.second }.forEach { (note, warn) ->
+                            val noteBg = if (warn) Color(0xFFF59E0B).copy(alpha = if (dark) 0.22f else 0.18f) else t.strong.copy(alpha = 0.12f)
+                            val noteTint = if (warn) (if (dark) Color(0xFFFBBF24) else Color(0xFF854D0E)) else t.strong
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(noteBg).padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    if (warn) Icons.Outlined.WarningAmber else Icons.Outlined.CheckCircle,
+                                    null,
+                                    Modifier.size(16.dp),
+                                    tint = noteTint,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    note,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    color = if (warn) noteTint else t.text,
+                                    fontWeight = if (warn) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                        }
                         HorizontalDivider(color = t.strong.copy(alpha = 0.16f))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ex.lines.forEach { line ->
@@ -602,31 +608,6 @@ fun ParkingScreen(
                                     .background(t.strong.copy(alpha = if (dark) 0.16f else 0.12f))
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             )
-                        }
-                        localNotes.forEach { (note, warn) ->
-                            val noteBg = if (warn) Color(0xFFF59E0B).copy(alpha = if (dark) 0.22f else 0.18f) else t.strong.copy(alpha = 0.12f)
-                            val noteTint = if (warn) (if (dark) Color(0xFFFBBF24) else Color(0xFFB45309)) else t.strong
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(noteBg).padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    if (warn) Icons.Outlined.WarningAmber else Icons.Outlined.CheckCircle,
-                                    null,
-                                    Modifier.size(16.dp),
-                                    tint = noteTint,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    note,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    color = t.text,
-                                    fontWeight = if (warn) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
                     }
                 }
@@ -676,8 +657,9 @@ fun ParkingScreen(
                     plan?.let { r ->
                         val shape = RoundedCornerShape(20.dp)
                         Row(
-                            Modifier.fillMaxWidth().clip(shape).background(cardColor).border(1.dp, cardBorder, shape)
-                                .clickable { Launch.web(ctx, r.url) }.padding(14.dp),
+                            Modifier.fillMaxWidth().clip(shape)
+                                .clickable(role = Role.Button) { Launch.web(ctx, r.url) }
+                                .padding(horizontal = 4.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -689,9 +671,9 @@ fun ParkingScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("מסלול חיפוש חניה${place?.let { " ל${it.label}" } ?: ""}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(r.streets.joinToString(" ← "), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(r.reason, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("מסלול חיפוש חניה${place?.let { " ל${it.label}" } ?: ""}", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(r.streets.joinToString(" ← "), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                                Text(r.reason, fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(6.dp))
                             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -754,7 +736,7 @@ fun ParkingScreen(
             item {
                 val cardShape = RoundedCornerShape(24.dp)
                 Column(
-                    Modifier.fillMaxWidth().clip(cardShape).background(cardColor).border(1.dp, cardBorder, cardShape).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(cardShape).background(cardColor).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val s = spot
@@ -786,9 +768,9 @@ fun ParkingScreen(
                                     addr != null -> "ליד $addr"
                                     else -> street
                                 }
-                                line?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                line?.let { Text(it, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold) }
                             }
-                            Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(sub, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (s != null) {
                             Spacer(Modifier.width(8.dp))
@@ -807,17 +789,17 @@ fun ParkingScreen(
                             SoftButton(
                                 label = "חניתי כאן",
                                 icon = Icons.Outlined.PinDrop,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1.35f),
                                 dark = dark,
-                                accentBg = MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.22f else 0.12f),
-                                accentFg = MaterialTheme.colorScheme.primary,
+                                accentBg = MaterialTheme.colorScheme.primary,
+                                accentFg = MaterialTheme.colorScheme.onPrimary,
                             ) {
                                 if (state.myLat != null) {
                                     val e = Parking.record(ctx, state.myLat!!, state.myLon!!, "manual")
                                     spot = store.load(); events = history.all(); classifying = e
                                 }
                             }
-                            if (s != null) SoftButton("שתף", Icons.Outlined.Share, Modifier.weight(1f), dark) {
+                            if (s != null) SoftButton("שתף", Icons.Outlined.Share, Modifier.weight(1f), dark, quiet = true) {
                                 val last = events.firstOrNull()?.takeIf { it.time == s.time || (it.lat == s.lat && it.lon == s.lon) }
                                 ctx.startActivity(shareCarIntent(s, last?.placeText() ?: Address.cached(ctx, s.lat, s.lon) ?: repo.streetNear(s.lat, s.lon)))
                             }
@@ -827,10 +809,11 @@ fun ParkingScreen(
                                 modifier = Modifier.weight(1f),
                                 dark = dark,
                                 accentFg = if (dark) Color(0xFFF87171) else Color(0xFFDC2626),
+                                quiet = true,
                             ) { store.clear(); spot = null }
                         }
                         // Forgot to save when leaving the car, or the saved spot is off.
-                        SoftButton(if (s != null) "תקן על המפה" else "סמן על המפה איפה חניתי", Icons.Outlined.Map, Modifier.fillMaxWidth(), dark) {
+                        SoftButton(if (s != null) "תקן על המפה" else "סמן על המפה איפה חניתי", Icons.Outlined.Map, Modifier.fillMaxWidth(), dark, quiet = true) {
                             pickCarOnMap = true; showMap = true
                         }
                         // A spot that must be left by a set time: a close-to-home lot sets it by itself, anything else by hand.
@@ -858,7 +841,7 @@ fun ParkingScreen(
                                 } ?: "תזכיר לי להוציא את הרכב"
                                 val activeAlarmBg = if (moveAt != null) Color(0xFFF59E0B).copy(alpha = if (dark) 0.22f else 0.16f) else null
                                 val activeAlarmFg = if (moveAt != null) (if (dark) Color(0xFFFBBF24) else Color(0xFFB45309)) else null
-                                SoftButton(label, Icons.Outlined.Alarm, Modifier.weight(1f), dark, accentBg = activeAlarmBg, accentFg = activeAlarmFg) { pick() }
+                                SoftButton(label, Icons.Outlined.Alarm, Modifier.weight(1f), dark, accentBg = activeAlarmBg, accentFg = activeAlarmFg, quiet = moveAt == null) { pick() }
                                 if (moveAt != null) SoftButton("בטל", Icons.Outlined.Close, Modifier, dark) { Reminders.cancelMove(ctx); moveAt = null }
                             }
                         }
@@ -866,7 +849,8 @@ fun ParkingScreen(
 
                     HorizontalDivider(color = cardBorder.copy(alpha = 0.6f))
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { setupOpen = true }.padding(vertical = 2.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button) { setupOpen = true }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -883,8 +867,6 @@ fun ParkingScreen(
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -919,7 +901,7 @@ fun ParkingScreen(
             }
             item {
                 val shape = RoundedCornerShape(24.dp)
-                Column(Modifier.fillMaxWidth().clip(shape).background(cardColor).border(1.dp, cardBorder, shape)) {
+                Column(Modifier.fillMaxWidth().clip(shape).background(cardColor)) {
                     if (garages.isEmpty()) Text(
                         if (state.loading) "טוען…" else "אין חניונים להצגה",
                         Modifier.padding(18.dp),
@@ -1064,20 +1046,24 @@ fun ParkingScreen(
 private fun Tag(text: String, bg: Color, fg: Color) {
     Text(
         text = text,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Medium,
         color = fg,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SectionHeader(title: String, note: String, dot: Color?, dark: Boolean) {
     val noteColor = if (dot != null) (if (dark) Color(0xFF4ADE80) else Color(0xFF15803D)) else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(title, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
         Row(
             Modifier.clip(CircleShape)
                 .background((dot ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.12f))
@@ -1094,10 +1080,11 @@ private fun SectionHeader(title: String, note: String, dot: Color?, dark: Boolea
 }
 
 @Composable
-private fun Pill(label: String, icon: ImageVector, loading: Boolean, bg: Color, border: Color, onClick: () -> Unit) {
+private fun LocationRefresh(label: String, icon: ImageVector, loading: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(bg).border(1.dp, border, CircleShape)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !loading, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (loading) {
@@ -1106,19 +1093,19 @@ private fun Pill(label: String, icon: ImageVector, loading: Boolean, bg: Color, 
             Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.width(7.dp))
-        Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
-private fun CircleIcon(icon: ImageVector, description: String, bg: Color, fg: Color, size: Int = 42, border: Color? = null, onClick: () -> Unit) {
+private fun CircleIcon(icon: ImageVector, description: String, bg: Color, fg: Color, size: Int = 48, border: Color? = null, onClick: () -> Unit) {
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(bg)
             .then(if (border != null) Modifier.border(1.dp, border, CircleShape) else Modifier)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, Modifier.size(21.dp), tint = fg)
+        Icon(icon, description, Modifier.size(22.dp), tint = fg)
     }
 }
 
@@ -1130,19 +1117,20 @@ private fun SoftButton(
     dark: Boolean,
     accentBg: Color? = null,
     accentFg: Color? = null,
+    quiet: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val bg = accentBg ?: if (dark) Color(0xFF232834) else Color(0xFFF1F3F6)
+    val bg = accentBg ?: if (quiet) Color.Transparent else if (dark) Color(0xFF232834) else Color(0xFFF1F3F6)
     val fg = accentFg ?: MaterialTheme.colorScheme.onSurface
     Row(
-        modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(bg)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp),
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(18.dp), tint = fg)
         Spacer(Modifier.width(6.dp))
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = fg)
     }
 }
 
@@ -1165,63 +1153,67 @@ private fun GarageRow(
     onNavigate: () -> Unit,
 ) {
     val dotColor = occupancyColor(g.status)
-    val blueFg = MaterialTheme.colorScheme.primary
-    val blueBg = blueFg.copy(alpha = if (dark) 0.18f else 0.12f)
-    val greenFg = if (dark) Color(0xFF4ADE80) else Color(0xFF15803D)
+    val blueFg = if (dark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+    val blueBg = MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.18f else 0.12f)
+    val greenFg = if (dark) Color(0xFF4ADE80) else Color(0xFF166534)
     val greenBg = Color(0xFF22C55E).copy(alpha = if (dark) 0.20f else 0.14f)
-    val amberFg = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val amberFg = if (dark) Color(0xFFFBBF24) else Color(0xFF92400E)
     val amberBg = Color(0xFFF59E0B).copy(alpha = if (dark) 0.20f else 0.14f)
     val neutralBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (dark) 0.8f else 0.7f)
     val neutralFg = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Column(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(20.dp).clip(CircleShape).background(dotColor.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(dotColor))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(g.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(statusLabel(g.status), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(
-                    modifier = Modifier.padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (assignedNote != null) {
-                        Tag(assignedNote, if (assignedFreeNow) greenBg else blueBg, if (assignedFreeNow) greenFg else blueFg)
-                    } else if (night != null) {
-                        Tag("קרוב לבית", blueBg, blueFg)
-                    }
-                    if (watching) Tag("מעקב פעיל", amberBg, amberFg)
-                    // per the permit letter: 50% in listed garages, 75% in the rest
-                    Tag("$discount% הנחת תושב", neutralBg, neutralFg)
+    val statusFg = when (g.status) {
+        "פנוי" -> greenFg
+        "מעט" -> amberFg
+        "מלא", "סגור" -> if (dark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
+        else -> neutralFg
+    }
+    Column(Modifier.fillMaxWidth().animateContentSize()
+        .clickable(role = Role.Button, onClickLabel = if (open) "הסתר פרטי חניון" else "הצג פרטי חניון", onClick = onToggle)
+        .padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(g.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(dotColor))
+                    // Availability remains a literal status with color as a secondary cue.
+                    Text(statusLabel(g.status), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = statusFg)
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(distanceText(g.distance), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(distanceText(g.distance), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                 Icon(
                     if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    null,
-                    Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        // Tags use the full row width, not the narrower title column, and wrap at larger font scales.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (assignedNote != null) {
+                Tag(assignedNote, if (assignedFreeNow) greenBg else blueBg, if (assignedFreeNow) greenFg else blueFg)
+            } else if (night != null) {
+                Tag("קרוב לבית", blueBg, blueFg)
+            }
+            if (watching) Tag("מעקב פעיל", amberBg, amberFg)
+            // per the permit letter: 50% in listed garages, 75% in the rest
+            Tag("$discount% הנחת תושב", neutralBg, neutralFg)
         }
         if (open) {
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val hasInfo = g.dayTariff.isNotBlank() || g.nightTariff.isNotBlank() || night != null || assignedNote != null || g.notes.isNotBlank()
                 if (hasInfo) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (dark) 0.55f else 0.50f))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
+                        Text("תעריפים ופרטים", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (g.dayTariff.isNotBlank()) Text(g.dayTariff, fontSize = 13.sp, lineHeight = 18.sp)
                         if (g.nightTariff.isNotBlank()) Text("לילה: ${g.nightTariff}", fontSize = 13.sp, lineHeight = 18.sp)
                         if (night != null || assignedNote != null) Text(
@@ -1241,7 +1233,7 @@ private fun GarageRow(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                        Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 11.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
