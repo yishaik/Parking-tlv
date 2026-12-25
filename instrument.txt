@@ -1,0 +1,19 @@
+
+il.yishai.parking.ScreenshotTest:
+Error in walkThrough(il.yishai.parking.ScreenshotTest):
+java.lang.AssertionError: walkthrough steps failed:
+map: Failed: performScrollToNode(Text + EditableText contains 'חניה בת״א' (ignoreCase: false))
+	at il.yishai.parking.ScreenshotTest.walkThrough(ScreenshotTest.kt:196)
+
+
+Time: 77.319
+There was 1 failure:
+1) walkThrough(il.yishai.parking.ScreenshotTest)
+java.lang.AssertionError: walkthrough steps failed:
+map: Failed: performScrollToNode(Text + EditableText contains 'חניה בת״א' (ignoreCase: false))
+	at il.yishai.parking.ScreenshotTest.walkThrough(ScreenshotTest.kt:196)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
