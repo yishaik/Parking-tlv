@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.LocaleList
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -121,6 +122,8 @@ class ScreenshotTest {
             }
             step("home") {
                 waitForText("אזור")
+                waitForText("מצב חניה עכשיו", substring = false)
+                compose.onNodeWithText("מצב חניה עכשיו").assertIsDisplayed()
                 Thread.sleep(4000) // live garage occupancy and news
                 shot("02-home")
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 30)
@@ -167,6 +170,8 @@ class ScreenshotTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             step("dark-home") {
                 waitForText("אזור")
+                waitForText("מצב חניה עכשיו", substring = false)
+                compose.onNodeWithText("מצב חניה עכשיו").assertIsDisplayed()
                 Thread.sleep(4000)
                 shot("09-home-dark")
             }
