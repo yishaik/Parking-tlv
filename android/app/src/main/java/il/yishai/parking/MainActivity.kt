@@ -810,7 +810,7 @@ fun ParkingScreen(
                                 icon = Icons.Outlined.Delete,
                                 modifier = Modifier,
                                 dark = dark,
-                                accentFg = if (dark) Color(0xFFF87171) else Color(0xFFDC2626),
+                                accentFg = if (dark) Color(0xFFF87171) else Color(0xFFB91C1C),
                                 quiet = true,
                             ) { store.clear(); spot = null }
                         }
@@ -838,7 +838,7 @@ fun ParkingScreen(
                                     "להוציא עד $day${Reminders.hhmm(t)}"
                                 } ?: "תזכיר לי להוציא את הרכב"
                                 val activeAlarmBg = if (moveAt != null) Color(0xFFF59E0B).copy(alpha = if (dark) 0.22f else 0.16f) else null
-                                val activeAlarmFg = if (moveAt != null) (if (dark) Color(0xFFFBBF24) else Color(0xFFB45309)) else null
+                                val activeAlarmFg = if (moveAt != null) (if (dark) Color(0xFFFBBF24) else Color(0xFF92400E)) else null
                                 SoftButton(label, Icons.Outlined.Alarm, Modifier.weight(1f), dark, accentBg = activeAlarmBg, accentFg = activeAlarmFg, quiet = moveAt == null) { pick() }
                                 if (moveAt != null) SoftButton("בטל", Icons.Outlined.Close, Modifier, dark) { Reminders.cancelMove(ctx); moveAt = null }
                             }
@@ -1053,7 +1053,7 @@ private fun Tag(text: String, bg: Color, fg: Color) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SectionHeader(title: String, note: String, dot: Color?, dark: Boolean) {
-    val noteColor = if (dot != null) (if (dark) Color(0xFF4ADE80) else Color(0xFF15803D)) else MaterialTheme.colorScheme.onSurfaceVariant
+    val noteColor = if (dot != null) (if (dark) Color(0xFF4ADE80) else Color(0xFF166534)) else MaterialTheme.colorScheme.onSurfaceVariant
     FlowRow(
         Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
